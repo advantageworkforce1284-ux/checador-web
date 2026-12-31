@@ -224,6 +224,7 @@ header{margin-bottom:16px}
     <div id="listo-aviso" class="msg warn" hidden></div>
     <div id="hoy2" style="margin-top:6px"></div>
     <p class="muted" style="margin-top:12px"><b>Tu sesión ya se cerró.</b> Puedes cerrar esta página; no hace falta dejarla abierta durante tu jornada.</p>
+    <p id="tiempos" class="muted" style="font-size:12px;margin:10px 0 0"></p>
     <button id="listo-ok" type="button" class="sec">Listo</button>
   </section>
 </div>
@@ -331,12 +332,13 @@ async function marcar(tipo,btn){
   if(ocupado)return;
   const posP=ubicacion();posP.catch(()=>{});   // el GPS empieza a buscar mientras lees la confirmación
   if(!await confirmar(tipo))return;
+  const tTap=performance.now();
   ocupado=true;
   const todos=[...document.querySelectorAll('#botones button')];todos.forEach(x=>x.disabled=true);
   msg($('#m-main'),'');$('#gps').textContent='Obteniendo tu ubicación…';
   try{
     let pos;
-    try{pos=await posP}catch(e){
+    try{pos=await posP;tMed.gps=performance.now()-tTap}catch(e){
       $('#gps').textContent='';
       if(e&&e.code===1){mostrarAyudaUbicacion();msg($('#m-main'),'No se registró nada: falta el permiso de ubicación.','warn')}
       else msg($('#m-main'),'No se pudo obtener tu ubicación. Revisa que el GPS del celular esté encendido, sal a un lugar abierto y vuelve a intentar.');
@@ -344,7 +346,9 @@ async function marcar(tipo,btn){
     }
     $('#gps').textContent='Precisión de la ubicación: '+Math.round(pos.coords.accuracy)+' m. Enviando…';
     if(!intento||intento.tipo!==tipo)intento={tipo,idem:uuid()};
+    const tA=performance.now();
     const r=await api('marcar',{tipo,idem:intento.idem,lat:pos.coords.latitude,lng:pos.coords.longitude,precision:pos.coords.accuracy,dispositivo:navigator.userAgent});
+    tMed.api=performance.now()-tA;tMed.exec=r.ms_servidor||0;
     if(r.codigo==='RED'){msg($('#m-main'),r.mensaje);return}   // conserva el mismo idem para reintentar sin duplicar
     intento=null;
     if(r.ok){terminar(r)}
@@ -352,7 +356,7 @@ async function marcar(tipo,btn){
   }finally{ocupado=false;if(/^(Obteniendo|Precisión)/.test($('#gps').textContent))$('#gps').textContent='';document.querySelectorAll('#botones button').forEach(x=>x.disabled=false)}
 }
 
-let tListo=null;
+let tListo=null, tMed={login:0,gps:0,api:0,exec:0};
 function numGuardado(){try{return localStorage.getItem('adv_num')||''}catch(e){return ''}}
 function aplicarNumGuardado(){const n=numGuardado();$('#rec').checked=!!n;if(n)$('#num').value=n}
 function limpiarSesion(){ses.num=ses.pin='';intento=null;$('#pin').value='';$('#num').value='';aplicarNumGuardado()}
@@ -361,6 +365,8 @@ function terminar(r){
   $('#listo-txt').textContent=ETIQ[r.tipo_marcado]+' a las '+r.hora_marcada+'.';
   const av=$('#listo-aviso');av.hidden=!r.fuera_de_zona;av.textContent=r.fuera_de_zona?'Estás fuera de la zona de trabajo; se avisó al supervisor.':'';
   $('#hoy2').innerHTML=(r.marcas&&r.marcas.length)?r.marcas.map(m=>'<div class="row"><span>'+ETIQ[m.tipo]+'</span><b>'+m.hora+'</b></div>').join(''):'';
+  const f=x=>(x/1000).toFixed(1)+' s';
+  $('#tiempos').textContent='Tiempos (prueba): entrar '+f(tMed.login)+' · ubicación '+f(tMed.gps)+' · marcar '+f(tMed.api)+' (Google ejecutó '+f(tMed.exec)+')';
   limpiarSesion();msg($('#m-main'),'');ocultarAyudaUbicacion();
   vista('listo');
   clearTimeout(tListo);tListo=setTimeout(()=>{if(!$('#v-listo').hidden)vista('login')},20000);
@@ -370,7 +376,7 @@ async function entrar(){
   ses.num=$('#num').value.trim();ses.pin=$('#pin').value.trim();
   if(!ses.num||!ses.pin){msg($('#m-login'),'Escribe tu número de empleado y tu PIN.');return}
   const b=$('#entrar');b.disabled=true;msg($('#m-login'),'');
-  const r=await api('estado');b.disabled=false;
+  const t0=performance.now();const r=await api('estado');b.disabled=false;tMed.login=performance.now()-t0;tMed.loginExec=r.ms_servidor||0;
   if(!r.ok){msg($('#m-login'),r.mensaje||'No se pudo entrar.');return}
   try{if($('#rec').checked)localStorage.setItem('adv_num',ses.num);else localStorage.removeItem('adv_num')}catch(e){}
   pintar(r);
