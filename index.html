@@ -329,13 +329,14 @@ function ubicacion(){
 
 async function marcar(tipo,btn){
   if(ocupado)return;
+  const posP=ubicacion();posP.catch(()=>{});   // el GPS empieza a buscar mientras lees la confirmación
   if(!await confirmar(tipo))return;
   ocupado=true;
   const todos=[...document.querySelectorAll('#botones button')];todos.forEach(x=>x.disabled=true);
   msg($('#m-main'),'');$('#gps').textContent='Obteniendo tu ubicación…';
   try{
     let pos;
-    try{pos=await ubicacion()}catch(e){
+    try{pos=await posP}catch(e){
       $('#gps').textContent='';
       if(e&&e.code===1){mostrarAyudaUbicacion();msg($('#m-main'),'No se registró nada: falta el permiso de ubicación.','warn')}
       else msg($('#m-main'),'No se pudo obtener tu ubicación. Revisa que el GPS del celular esté encendido, sal a un lugar abierto y vuelve a intentar.');
