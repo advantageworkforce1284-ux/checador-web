@@ -136,6 +136,12 @@ header{margin-bottom:16px}
 #slot{width:clamp(88px,26vw,116px)}
 #app .wrap{padding-top:calc(10px + env(safe-area-inset-top))}
 #ayuda-ubi ol{font-size:14.5px}
+#salir-top{margin:0 0 0 auto;width:auto;padding:9px 14px;background:#fff;color:var(--navy);border:1px solid var(--line);font-weight:700;font-size:14px}
+#modal{position:fixed;inset:0;z-index:100;background:rgba(7,19,31,.62);display:flex;align-items:center;justify-content:center;padding:20px}
+.modal-box{background:#fff;border-radius:18px;padding:22px;max-width:380px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.modal-box h2{margin:0 0 8px;font-size:21px;line-height:1.25}
+.modal-box p{color:var(--muted);margin:0 0 6px}
+.listo-ic{width:58px;height:58px;border-radius:50%;background:#e6f5df;color:var(--green);display:grid;place-items:center;font-size:34px;margin-bottom:10px}
 </style>
 </head>
 <body>
@@ -175,7 +181,7 @@ header{margin-bottom:16px}
 </main>
 
 <div id="app"><div class="wrap">
-  <header><div id="slot" aria-hidden="true"></div><div><b>Checador Advantage</b><span id="empresa">Registro de asistencia</span></div></header>
+  <header><div id="slot" aria-hidden="true"></div><div><b>Checador Advantage</b><span id="empresa">Registro de asistencia</span></div><button id="salir-top" type="button" hidden>Salir</button></header>
 
   <section id="v-login" class="card">
     <h1>Entrar</h1>
@@ -209,8 +215,19 @@ header{margin-bottom:16px}
     <div class="card"><b>Tus marcas de hoy</b><div id="hoy" style="margin-top:6px"></div></div>
     <button class="link" id="salir2" type="button">Cerrar sesión</button>
   </section>
+
+  <section id="v-listo" class="card" hidden>
+    <div class="listo-ic" aria-hidden="true">✓</div>
+    <h1 id="listo-titulo">Registrado</h1>
+    <p id="listo-txt"></p>
+    <div id="listo-aviso" class="msg warn" hidden></div>
+    <div id="hoy2" style="margin-top:6px"></div>
+    <p class="muted" style="margin-top:12px"><b>Tu sesión ya se cerró.</b> Puedes cerrar esta página; no hace falta dejarla abierta durante tu jornada.</p>
+    <button id="listo-ok" type="button" class="sec">Listo</button>
+  </section>
 </div>
 </div>
+<div id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mo-t"><div class="modal-box"><h2 id="mo-t"></h2><p id="mo-p"></p><button id="mo-si" type="button"></button><button id="mo-no" type="button" class="sec">Cancelar</button></div></div>
 <script>
 /* Pega aquí la URL de la aplicación web de Apps Script (termina en /exec) */
 const API_URL = 'https://script.google.com/macros/s/AKfycbxzr5z3zmv8jdQB5JwWTSU8XSXLqP395LVpVnx6eSSBxTrySq7O_eAn0gggEIoh86O5sw/exec';
@@ -224,7 +241,38 @@ let ocupado = false;
 
 function uuid(){return (crypto.randomUUID?crypto.randomUUID():'i'+Date.now()+Math.random().toString(16).slice(2))}
 function msg(el,t,k){el.textContent=t||'';el.hidden=!t;el.className='msg '+(k||'err')}
-function vista(v){['login','aviso','main'].forEach(x=>$('#v-'+x).hidden=x!==v)}
+let IDLE_MS = 90000;      // sin tocar nada durante este tiempo, la sesión se cierra
+let idle = null;
+function vista(v){
+  ['login','aviso','main','listo'].forEach(x=>$('#v-'+x).hidden=x!==v);
+  $('#salir-top').hidden=!(v==='aviso'||v==='main');
+  if(v==='aviso'||v==='main')armarIdle();else clearTimeout(idle);
+}
+function armarIdle(){
+  clearTimeout(idle);
+  idle=setTimeout(()=>{ if(ocupado||!$('#modal').hidden){armarIdle();return}
+    salir();msg($('#m-login'),'Tu sesión se cerró por inactividad. Vuelve a entrar para marcar.','warn') },IDLE_MS);
+}
+['click','touchstart','keydown'].forEach(ev=>document.addEventListener(ev,()=>{ if(!$('#v-main').hidden||!$('#v-aviso').hidden)armarIdle() },{passive:true}));
+
+/* Confirmación antes de cada marca (evita toques por accidente) */
+const CONF={
+  ENTRADA:['¿Registrar tu ENTRADA ahora?','Se guarda con la hora del sistema y tu ubicación.','Sí, registrar entrada'],
+  SALIDA_COMIDA:['¿Salir a COMER ahora?','Se registra tu salida a comida. La marca no se puede borrar.','Sí, salir a comer'],
+  REGRESO_COMIDA:['¿Ya regresaste de comer?','Se registra tu regreso de comida.','Sí, regresé'],
+  SALIDA:['¿Terminar tu JORNADA y registrar tu SALIDA?','Esto cierra tu jornada de hoy. Si solo vas a comer, cancela y elige «Salir a comer».','Sí, terminar jornada']
+};
+function confirmar(tipo){
+  return new Promise(res=>{
+    const c=CONF[tipo]||['¿Registrar?','',''+'Sí'];
+    $('#mo-t').textContent=c[0];$('#mo-p').textContent=c[1];
+    const si=$('#mo-si'),no=$('#mo-no');si.textContent=c[2];si.disabled=true;
+    $('#modal').hidden=false;
+    setTimeout(()=>{si.disabled=false},700);   // evita el doble toque accidental
+    const fin=v=>{$('#modal').hidden=true;si.onclick=no.onclick=null;res(v)};
+    si.onclick=()=>fin(true);no.onclick=()=>fin(false);
+  });
+}
 
 async function api(accion,extra){
   const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),25000);
@@ -243,7 +291,7 @@ function pintar(d){
   const p=d.permitidas||[];
   $('#estado-txt').textContent=p[0]==='ENTRADA'?'Aún no registras tu entrada.':'Jornada en curso.';
   const b=$('#botones');b.innerHTML='';
-  p.forEach((t,i)=>{const x=document.createElement('button');x.type='button';x.textContent=NOMBRES[t];x.className=(i===0?'big':'sec');x.onclick=()=>marcar(t,x);b.appendChild(x)});
+  p.forEach((t,i)=>{const x=document.createElement('button');x.type='button';x.textContent=NOMBRES[t];x.className=(p.length===1?'big':'sec big');x.onclick=()=>marcar(t,x);b.appendChild(x)});
   $('#hoy').innerHTML=(d.marcas&&d.marcas.length)?d.marcas.map(m=>'<div class="row"><span>'+ETIQ[m.tipo]+'</span><b>'+m.hora+'</b></div>').join(''):'<p class="muted">Todavía no hay marcas.</p>';
   if(d.jornada_anterior_abierta)msg($('#m-main'),'Tu jornada anterior quedó sin salida. Avisa a tu supervisor para corregirla.','warn');
 }
@@ -279,7 +327,9 @@ function ubicacion(){
 }
 
 async function marcar(tipo,btn){
-  if(ocupado)return;ocupado=true;
+  if(ocupado)return;
+  if(!await confirmar(tipo))return;
+  ocupado=true;
   const todos=[...document.querySelectorAll('#botones button')];todos.forEach(x=>x.disabled=true);
   msg($('#m-main'),'');$('#gps').textContent='Obteniendo tu ubicación…';
   try{
@@ -295,9 +345,21 @@ async function marcar(tipo,btn){
     const r=await api('marcar',{tipo,idem:intento.idem,lat:pos.coords.latitude,lng:pos.coords.longitude,precision:pos.coords.accuracy,dispositivo:navigator.userAgent});
     if(r.codigo==='RED'){msg($('#m-main'),r.mensaje);return}   // conserva el mismo idem para reintentar sin duplicar
     intento=null;
-    if(r.ok){pintar(r);msg($('#m-main'),(r.repetida?'Esa marca ya estaba registrada: ':'Registrado: ')+ETIQ[r.tipo_marcado]+' a las '+r.hora_marcada+'.'+(r.fuera_de_zona?' Estás fuera de la zona de trabajo; se avisó al supervisor.':''),r.fuera_de_zona?'warn':'ok')}
+    if(r.ok){terminar(r)}
     else{ if(r.permitidas)pintar(r); msg($('#m-main'),r.mensaje||'No se pudo registrar.') }
   }finally{ocupado=false;if(/^(Obteniendo|Precisión)/.test($('#gps').textContent))$('#gps').textContent='';document.querySelectorAll('#botones button').forEach(x=>x.disabled=false)}
+}
+
+let tListo=null;
+function limpiarSesion(){ses.num=ses.pin='';intento=null;$('#pin').value='';$('#num').value=''}
+function terminar(r){
+  $('#listo-titulo').textContent=r.repetida?'Ya estaba registrado':'Registrado';
+  $('#listo-txt').textContent=ETIQ[r.tipo_marcado]+' a las '+r.hora_marcada+'.';
+  const av=$('#listo-aviso');av.hidden=!r.fuera_de_zona;av.textContent=r.fuera_de_zona?'Estás fuera de la zona de trabajo; se avisó al supervisor.':'';
+  $('#hoy2').innerHTML=(r.marcas&&r.marcas.length)?r.marcas.map(m=>'<div class="row"><span>'+ETIQ[m.tipo]+'</span><b>'+m.hora+'</b></div>').join(''):'';
+  limpiarSesion();msg($('#m-main'),'');ocultarAyudaUbicacion();
+  vista('listo');
+  clearTimeout(tListo);tListo=setTimeout(()=>{if(!$('#v-listo').hidden)vista('login')},20000);
 }
 
 async function entrar(){
@@ -306,19 +368,17 @@ async function entrar(){
   const b=$('#entrar');b.disabled=true;msg($('#m-login'),'');
   const r=await api('estado');b.disabled=false;
   if(!r.ok){msg($('#m-login'),r.mensaje||'No se pudo entrar.');return}
-  try{sessionStorage.setItem('adv',JSON.stringify(ses))}catch(e){}
   pintar(r);
 }
-function salir(){ses.num=ses.pin='';intento=null;try{sessionStorage.removeItem('adv')}catch(e){}$('#pin').value='';msg($('#m-main'),'');vista('login')}
+function salir(){limpiarSesion();clearTimeout(tListo);msg($('#m-main'),'');ocultarAyudaUbicacion();vista('login')}
 
 $('#entrar').onclick=entrar;
 $('#pin').addEventListener('keydown',e=>{if(e.key==='Enter')entrar()});
-$('#salir1').onclick=salir;$('#salir2').onclick=salir;
+$('#salir1').onclick=salir;$('#salir2').onclick=salir;$('#salir-top').onclick=salir;$('#listo-ok').onclick=salir;
 $('#aceptar').onclick=async()=>{
   const b=$('#aceptar');b.disabled=true;const r=await api('aceptar');b.disabled=false;
   if(r.ok&&!r.requiere_aviso)pintar(r);else msg($('#m-aviso'),r.mensaje||'No se pudo guardar. Intenta de nuevo.');
 };
-(async()=>{try{const s=JSON.parse(sessionStorage.getItem('adv')||'null');if(s&&s.num){Object.assign(ses,s);const r=await api('estado');if(r.ok)pintar(r);else salir()}}catch(e){}})();
 </script>
 <script>
 
