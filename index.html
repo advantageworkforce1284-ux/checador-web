@@ -231,8 +231,12 @@ header{margin-bottom:16px}
 </div>
 <div id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mo-t"><div class="modal-box"><h2 id="mo-t"></h2><p id="mo-p"></p><button id="mo-si" type="button"></button><button id="mo-no" type="button" class="sec">Cancelar</button></div></div>
 <script>
-/* Pega aquí la URL de la aplicación web de Apps Script (termina en /exec) */
-const API_URL = 'https://script.google.com/macros/s/AKfycbxzr5z3zmv8jdQB5JwWTSU8XSXLqP395LVpVnx6eSSBxTrySq7O_eAn0gggEIoh86O5sw/exec';
+/* Dirección del servidor del checador (termina en /api) y empresa por defecto.
+   Para otra empresa se abre la página con ?e=CODIGO (por ejemplo ?e=EMPRESA2). */
+const API_URL = 'https://checador-api-evc5.onrender.com/api';
+const EMPRESA = (new URLSearchParams(location.search).get('e') || 'DEMO1').trim();
+/* Código propio de este celular (no es el IMEI ni nada del aparato): ayuda a detectar si una persona usa el celular de otra */
+function idDispositivo(){try{let d=localStorage.getItem('adv_dev');if(!d){d=(crypto.randomUUID?crypto.randomUUID():'d'+Date.now()+Math.random().toString(16).slice(2)).replace(/[^A-Za-z0-9_-]/g,'');localStorage.setItem('adv_dev',d)}return d}catch(e){return ''}}
 
 const NOMBRES = {ENTRADA:'Registrar entrada',SALIDA_COMIDA:'Salir a comida',REGRESO_COMIDA:'Regresar de comida',SALIDA:'Registrar salida'};
 const ETIQ = {ENTRADA:'Entrada',SALIDA_COMIDA:'Salida a comida',REGRESO_COMIDA:'Regreso de comida',SALIDA:'Salida'};
@@ -279,7 +283,7 @@ function confirmar(tipo){
 async function api(accion,extra){
   const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),25000);
   try{
-    const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({accion,num:ses.num,pin:ses.pin},extra||{})),signal:ctl.signal});
+    const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({accion,empresa:EMPRESA,dispositivo_id:idDispositivo(),num:ses.num,pin:ses.pin},extra||{})),signal:ctl.signal});
     return await r.json();
   }catch(e){return {ok:false,codigo:'RED',mensaje:'Sin conexión con el servidor. No se registró nada; intenta de nuevo.'}}
   finally{clearTimeout(t)}
@@ -366,7 +370,7 @@ function terminar(r){
   const av=$('#listo-aviso');av.hidden=!r.fuera_de_zona;av.textContent=r.fuera_de_zona?'Estás fuera de la zona de trabajo; se avisó al supervisor.':'';
   $('#hoy2').innerHTML=(r.marcas&&r.marcas.length)?r.marcas.map(m=>'<div class="row"><span>'+ETIQ[m.tipo]+'</span><b>'+m.hora+'</b></div>').join(''):'';
   const f=x=>(x/1000).toFixed(1)+' s';
-  $('#tiempos').textContent='Tiempos (prueba): entrar '+f(tMed.login)+' · ubicación '+f(tMed.gps)+' · marcar '+f(tMed.api)+' (Google ejecutó '+f(tMed.exec)+') · pasos(ms): '+(tMed.pasos||'—')+' · entrar Google '+f(tMed.loginExec||0);
+  $('#tiempos').textContent='Tiempos (prueba): entrar '+f(tMed.login)+' · ubicación '+f(tMed.gps)+' · marcar '+f(tMed.api)+' (servidor '+f(tMed.exec)+')';
   limpiarSesion();msg($('#m-main'),'');ocultarAyudaUbicacion();
   vista('listo');
   clearTimeout(tListo);tListo=setTimeout(()=>{if(!$('#v-listo').hidden)vista('login')},20000);
