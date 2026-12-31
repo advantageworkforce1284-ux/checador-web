@@ -188,6 +188,7 @@ header{margin-bottom:16px}
     <p class="muted">Usa tu número de empleado y tu PIN.</p>
     <label for="num">Número de empleado</label>
     <input id="num" inputmode="numeric" autocomplete="username" autocapitalize="off">
+    <label style="display:flex;gap:8px;align-items:center;font-weight:500;margin:10px 0 0"><input type="checkbox" id="rec" style="width:auto;margin:0"> Recordar mi número en este celular</label>
     <label for="pin">PIN</label>
     <input id="pin" type="password" inputmode="numeric" autocomplete="current-password">
     <button id="entrar" type="button">Entrar</button>
@@ -351,7 +352,9 @@ async function marcar(tipo,btn){
 }
 
 let tListo=null;
-function limpiarSesion(){ses.num=ses.pin='';intento=null;$('#pin').value='';$('#num').value=''}
+function numGuardado(){try{return localStorage.getItem('adv_num')||''}catch(e){return ''}}
+function aplicarNumGuardado(){const n=numGuardado();$('#rec').checked=!!n;if(n)$('#num').value=n}
+function limpiarSesion(){ses.num=ses.pin='';intento=null;$('#pin').value='';$('#num').value='';aplicarNumGuardado()}
 function terminar(r){
   $('#listo-titulo').textContent=r.repetida?'Ya estaba registrado':'Registrado';
   $('#listo-txt').textContent=ETIQ[r.tipo_marcado]+' a las '+r.hora_marcada+'.';
@@ -368,10 +371,12 @@ async function entrar(){
   const b=$('#entrar');b.disabled=true;msg($('#m-login'),'');
   const r=await api('estado');b.disabled=false;
   if(!r.ok){msg($('#m-login'),r.mensaje||'No se pudo entrar.');return}
+  try{if($('#rec').checked)localStorage.setItem('adv_num',ses.num);else localStorage.removeItem('adv_num')}catch(e){}
   pintar(r);
 }
 function salir(){limpiarSesion();clearTimeout(tListo);msg($('#m-main'),'');ocultarAyudaUbicacion();vista('login')}
 
+aplicarNumGuardado();
 $('#entrar').onclick=entrar;
 $('#pin').addEventListener('keydown',e=>{if(e.key==='Enter')entrar()});
 $('#salir1').onclick=salir;$('#salir2').onclick=salir;$('#salir-top').onclick=salir;$('#listo-ok').onclick=salir;
