@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Checador Advantage</title>
+<meta name="theme-color" content="#0079c0">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Advantage">
+<style>
+:root{--bg:#f2f7fa;--ink:#1f2b36;--muted:#5b6b79;--line:#d9e3ec;--accent:#0079c0;--navy:#0b3356;--green:#2f8f1c;--warn:#b4540f;--bad:#b3261e}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font:16px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--ink);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.wrap{max-width:440px;margin:0 auto;padding:16px}
+header{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+header img{width:44px;height:44px}
+header b{display:block;font-size:17px}header span{font-size:13px;color:var(--muted)}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:12px}
+h1{font-size:20px;margin:0 0 4px}
+p{margin:0 0 10px}
+.muted{color:var(--muted);font-size:14px}
+label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
+input{width:100%;font:inherit;padding:13px;border:1px solid var(--line);border-radius:10px;background:#fff}
+input:focus-visible,button:focus-visible{outline:3px solid #7cc4ee;outline-offset:2px}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:15px 16px;width:100%;cursor:pointer;background:var(--accent);color:#fff;margin-top:12px}
+button.sec{background:#fff;color:var(--navy);border:1px solid var(--line)}
+button.link{background:none;color:var(--muted);font-weight:600;padding:8px;width:auto;margin:6px auto 0;display:block}
+button:disabled{opacity:.55;cursor:default}
+.big{font-size:19px;padding:20px}
+.msg{border-radius:12px;padding:12px 14px;margin:12px 0 0;font-size:15px}
+.msg.err{background:#fbe4e2;color:var(--bad)}.msg.ok{background:#e6f5df;color:var(--green)}.msg.warn{background:#fdebdc;color:var(--warn)}
+.row{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid #edf2f6;font-size:15px}
+.row:first-child{border-top:0}
+.aviso{max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:14px;background:#f8fafc;white-space:pre-wrap}
+.gps{font-size:13px;color:var(--muted);margin-top:8px;min-height:18px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><img src="icon-192.png" alt=""><div><b>Checador Advantage</b><span id="empresa">Registro de asistencia</span></div></header>
+
+  <section id="v-login" class="card">
+    <h1>Entrar</h1>
+    <p class="muted">Usa tu número de empleado y tu PIN.</p>
+    <label for="num">Número de empleado</label>
+    <input id="num" inputmode="numeric" autocomplete="username" autocapitalize="off">
+    <label for="pin">PIN</label>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="current-password">
+    <button id="entrar" type="button">Entrar</button>
+    <div class="msg err" id="m-login" hidden></div>
+  </section>
+
+  <section id="v-aviso" class="card" hidden>
+    <h1>Aviso de privacidad</h1>
+    <p class="muted">Léelo y acéptalo para continuar. Se guarda la fecha en que lo aceptas.</p>
+    <div class="aviso" id="aviso-txt"></div>
+    <button id="aceptar" type="button">Acepto el aviso de privacidad</button>
+    <button class="link" id="salir1" type="button">Salir</button>
+    <div class="msg err" id="m-aviso" hidden></div>
+  </section>
+
+  <section id="v-main" hidden>
+    <div class="card">
+      <h1 id="nombre">Hola</h1>
+      <p class="muted" id="estado-txt"></p>
+      <div id="botones"></div>
+      <div class="gps" id="gps"></div>
+      <div class="msg" id="m-main" hidden></div>
+    </div>
+    <div class="card"><b>Tus marcas de hoy</b><div id="hoy" style="margin-top:6px"></div></div>
+    <button class="link" id="salir2" type="button">Cerrar sesión</button>
+  </section>
+</div>
+
+<script>
+/* Pega aquí la URL de la aplicación web de Apps Script (termina en /exec) */
+const API_URL = 'https://script.google.com/macros/s/AKfycbxzr5z3zmv8jdQB5JwWTSU8XSXLqP395LVpVnx6eSSBxTrySq7O_eAn0gggEIoh86O5sw/exec';
+
+const NOMBRES = {ENTRADA:'Registrar entrada',SALIDA_COMIDA:'Salir a comida',REGRESO_COMIDA:'Regresar de comida',SALIDA:'Registrar salida'};
+const ETIQ = {ENTRADA:'Entrada',SALIDA_COMIDA:'Salida a comida',REGRESO_COMIDA:'Regreso de comida',SALIDA:'Salida'};
+const $ = s => document.querySelector(s);
+const ses = {num:'',pin:''};
+let intento = null;      // {tipo, idem}: se conserva mientras la respuesta no sea definitiva
+let ocupado = false;
+
+function uuid(){return (crypto.randomUUID?crypto.randomUUID():'i'+Date.now()+Math.random().toString(16).slice(2))}
+function msg(el,t,k){el.textContent=t||'';el.hidden=!t;el.className='msg '+(k||'err')}
+function vista(v){['login','aviso','main'].forEach(x=>$('#v-'+x).hidden=x!==v)}
+
+async function api(accion,extra){
+  const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),25000);
+  try{
+    const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({accion,num:ses.num,pin:ses.pin},extra||{})),signal:ctl.signal});
+    return await r.json();
+  }catch(e){return {ok:false,codigo:'RED',mensaje:'Sin conexión con el servidor. No se registró nada; intenta de nuevo.'}}
+  finally{clearTimeout(t)}
+}
+
+function pintar(d){
+  if(d.empresa)$('#empresa').textContent=d.empresa;
+  if(d.requiere_aviso){$('#aviso-txt').textContent=d.aviso_texto;vista('aviso');return}
+  vista('main');
+  $('#nombre').textContent='Hola, '+(d.nombre||'').split(' ')[0];
+  const p=d.permitidas||[];
+  $('#estado-txt').textContent=p[0]==='ENTRADA'?'Aún no registras tu entrada.':'Jornada en curso.';
+  const b=$('#botones');b.innerHTML='';
+  p.forEach((t,i)=>{const x=document.createElement('button');x.type='button';x.textContent=NOMBRES[t];x.className=(i===0?'big':'sec');x.onclick=()=>marcar(t,x);b.appendChild(x)});
+  $('#hoy').innerHTML=(d.marcas&&d.marcas.length)?d.marcas.map(m=>'<div class="row"><span>'+ETIQ[m.tipo]+'</span><b>'+m.hora+'</b></div>').join(''):'<p class="muted">Todavía no hay marcas.</p>';
+  if(d.jornada_anterior_abierta)msg($('#m-main'),'Tu jornada anterior quedó sin salida. Avisa a tu supervisor para corregirla.','warn');
+}
+
+function ubicacion(){
+  return new Promise((ok,no)=>{
+    if(!navigator.geolocation)return no({code:0});
+    navigator.geolocation.getCurrentPosition(p=>ok(p),e=>no(e),{enableHighAccuracy:true,timeout:20000,maximumAge:0});
+  });
+}
+
+async function marcar(tipo,btn){
+  if(ocupado)return;ocupado=true;
+  const todos=[...document.querySelectorAll('#botones button')];todos.forEach(x=>x.disabled=true);
+  msg($('#m-main'),'');$('#gps').textContent='Obteniendo tu ubicación…';
+  try{
+    let pos;
+    try{pos=await ubicacion()}catch(e){
+      const txt=e&&e.code===1?'No diste permiso de ubicación. Actívalo en los ajustes del navegador para este sitio y vuelve a intentar. Sin ubicación no se puede marcar.':'No se pudo obtener tu ubicación. Revisa que el GPS esté activo y vuelve a intentar.';
+      msg($('#m-main'),txt);$('#gps').textContent='';return;
+    }
+    $('#gps').textContent='Precisión de la ubicación: '+Math.round(pos.coords.accuracy)+' m. Enviando…';
+    if(!intento||intento.tipo!==tipo)intento={tipo,idem:uuid()};
+    const r=await api('marcar',{tipo,idem:intento.idem,lat:pos.coords.latitude,lng:pos.coords.longitude,precision:pos.coords.accuracy,dispositivo:navigator.userAgent});
+    if(r.codigo==='RED'){msg($('#m-main'),r.mensaje);return}   // conserva el mismo idem para reintentar sin duplicar
+    intento=null;
+    if(r.ok){pintar(r);msg($('#m-main'),(r.repetida?'Esa marca ya estaba registrada: ':'Registrado: ')+ETIQ[r.tipo_marcado]+' a las '+r.hora_marcada+'.'+(r.fuera_de_zona?' Estás fuera de la zona de trabajo; se avisó al supervisor.':''),r.fuera_de_zona?'warn':'ok')}
+    else{ if(r.permitidas)pintar(r); msg($('#m-main'),r.mensaje||'No se pudo registrar.') }
+  }finally{ocupado=false;if(/^(Obteniendo|Precisión)/.test($('#gps').textContent))$('#gps').textContent='';document.querySelectorAll('#botones button').forEach(x=>x.disabled=false)}
+}
+
+async function entrar(){
+  ses.num=$('#num').value.trim();ses.pin=$('#pin').value.trim();
+  if(!ses.num||!ses.pin){msg($('#m-login'),'Escribe tu número de empleado y tu PIN.');return}
+  const b=$('#entrar');b.disabled=true;msg($('#m-login'),'');
+  const r=await api('estado');b.disabled=false;
+  if(!r.ok){msg($('#m-login'),r.mensaje||'No se pudo entrar.');return}
+  try{sessionStorage.setItem('adv',JSON.stringify(ses))}catch(e){}
+  pintar(r);
+}
+function salir(){ses.num=ses.pin='';intento=null;try{sessionStorage.removeItem('adv')}catch(e){}$('#pin').value='';msg($('#m-main'),'');vista('login')}
+
+$('#entrar').onclick=entrar;
+$('#pin').addEventListener('keydown',e=>{if(e.key==='Enter')entrar()});
+$('#salir1').onclick=salir;$('#salir2').onclick=salir;
+$('#aceptar').onclick=async()=>{
+  const b=$('#aceptar');b.disabled=true;const r=await api('aceptar');b.disabled=false;
+  if(r.ok&&!r.requiere_aviso)pintar(r);else msg($('#m-aviso'),r.mensaje||'No se pudo guardar. Intenta de nuevo.');
+};
+(async()=>{try{const s=JSON.parse(sessionStorage.getItem('adv')||'null');if(s&&s.num){Object.assign(ses,s);const r=await api('estado');if(r.ok)pintar(r);else salir()}}catch(e){}})();
+</script>
+</body>
+</html>
