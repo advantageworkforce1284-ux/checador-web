@@ -348,7 +348,7 @@ async function marcar(tipo,btn){
     if(!intento||intento.tipo!==tipo)intento={tipo,idem:uuid()};
     const tA=performance.now();
     const r=await api('marcar',{tipo,idem:intento.idem,lat:pos.coords.latitude,lng:pos.coords.longitude,precision:pos.coords.accuracy,dispositivo:navigator.userAgent});
-    tMed.api=performance.now()-tA;tMed.exec=r.ms_servidor||0;
+    tMed.api=performance.now()-tA;tMed.exec=r.ms_servidor||0;tMed.pasos=r.pasos||'';
     if(r.codigo==='RED'){msg($('#m-main'),r.mensaje);return}   // conserva el mismo idem para reintentar sin duplicar
     intento=null;
     if(r.ok){terminar(r)}
@@ -366,7 +366,7 @@ function terminar(r){
   const av=$('#listo-aviso');av.hidden=!r.fuera_de_zona;av.textContent=r.fuera_de_zona?'Estás fuera de la zona de trabajo; se avisó al supervisor.':'';
   $('#hoy2').innerHTML=(r.marcas&&r.marcas.length)?r.marcas.map(m=>'<div class="row"><span>'+ETIQ[m.tipo]+'</span><b>'+m.hora+'</b></div>').join(''):'';
   const f=x=>(x/1000).toFixed(1)+' s';
-  $('#tiempos').textContent='Tiempos (prueba): entrar '+f(tMed.login)+' · ubicación '+f(tMed.gps)+' · marcar '+f(tMed.api)+' (Google ejecutó '+f(tMed.exec)+')';
+  $('#tiempos').textContent='Tiempos (prueba): entrar '+f(tMed.login)+' · ubicación '+f(tMed.gps)+' · marcar '+f(tMed.api)+' (Google ejecutó '+f(tMed.exec)+') · pasos(ms): '+(tMed.pasos||'—')+' · entrar Google '+f(tMed.loginExec||0);
   limpiarSesion();msg($('#m-main'),'');ocultarAyudaUbicacion();
   vista('listo');
   clearTimeout(tListo);tListo=setTimeout(()=>{if(!$('#v-listo').hidden)vista('login')},20000);
