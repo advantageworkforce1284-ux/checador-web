@@ -295,10 +295,11 @@ function pintar(d){
   vista('main');revisarPermiso();
   $('#nombre').textContent='Hola, '+(d.nombre||'').split(' ')[0];
   const p=d.permitidas||[];
-  $('#estado-txt').textContent=p[0]==='ENTRADA'?'Aún no registras tu entrada.':'Jornada en curso.';
+  $('#estado-txt').textContent=d.jornada_cerrada?'Tu jornada de hoy ya terminó.':(p[0]==='ENTRADA'?'Aún no registras tu entrada.':'Jornada en curso.');
   const b=$('#botones');b.innerHTML='';
   p.forEach((t,i)=>{const x=document.createElement('button');x.type='button';x.textContent=NOMBRES[t];x.className=(p.length===1?'big':'sec big');x.onclick=()=>marcar(t,x);b.appendChild(x)});
   $('#hoy').innerHTML=(d.marcas&&d.marcas.length)?d.marcas.map(m=>'<div class="row"><span>'+ETIQ[m.tipo]+'</span><b>'+m.hora+'</b></div>').join(''):'<p class="muted">Todavía no hay marcas.</p>';
+  if(d.jornada_cerrada)msg($('#m-main'),'Ya registraste tu salida. Si necesitas volver a registrar una entrada, pide autorización a tu supervisor.','warn');
   if(d.jornada_anterior_abierta)msg($('#m-main'),'Tu jornada anterior quedó sin salida. Avisa a tu supervisor para corregirla.','warn');
 }
 
